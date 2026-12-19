@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.egg-info/
+out/
+*.mp4
+.pytest_cache/
+examples/*.wav
+*.webm
