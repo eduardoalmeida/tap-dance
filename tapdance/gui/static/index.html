@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tap Dance Player</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="title"><span id="title">Loading…</span></div>
+  <label class="level">Level
+    <select id="level"></select>
+  </label>
+  <div id="tempo" class="muted"></div>
+</header>
+
+<main id="stage-wrap">
+  <canvas id="stage" aria-label="Tap notation player"></canvas>
+  <div id="loading">Loading song…</div>
+</main>
+
+<footer>
+  <button id="play" class="big" title="Play / pause (Space)">▶</button>
+  <button id="prev" title="Previous step (←), previous phrase (Shift+←)">⏮</button>
+  <button id="next" title="Next step (→), next phrase (Shift+→)">⏭</button>
+  <div id="time" class="mono">0:00.0 / 0:00</div>
+
+  <div class="group" role="group" aria-label="Speed">
+    <span class="muted">Speed</span>
+    <button class="speed active" data-rate="1" title="Normal speed (1)">1×</button>
+    <button class="speed" data-rate="0.75" title="3/4 speed (2)">¾</button>
+    <button class="speed" data-rate="0.5" title="1/2 speed (3)">½</button>
+    <button class="speed" data-rate="0.25" title="1/4 speed (4)">¼</button>
+  </div>
+
+  <div class="group">
+    <button id="loop" class="toggle" title="Loop the current 8-count phrase (L)">⟲ Loop phrase</button>
+    <button id="clicks" class="toggle" title="Play a click on every tap (C)">♪ Tap clicks</button>
+  </div>
+
+  <label class="group vol" title="Music volume">
+    <span class="muted">Music</span>
+    <input id="volume" type="range" min="0" max="1" step="0.05" value="1">
+  </label>
+
+  <div class="keys muted">Space play · ←/→ step · Shift+←/→ phrase · 1-4 speed · L loop · C clicks · click or drag the timeline</div>
+</footer>
+
+<audio id="audio" preload="auto"></audio>
+<script src="app.js"></script>
+</body>
+</html>

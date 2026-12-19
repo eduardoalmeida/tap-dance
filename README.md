@@ -31,6 +31,9 @@ tapdance make "https://www.youtube.com/watch?v=Z-9gQjUZMm0" --level beginner -o 
 # part 1 only (a different --seed gives a different routine)
 tapdance choreograph song.mp3 --level intermediate --seed 3 -o out
 
+# interactive player in the browser (seek, ½ / ¼ speed, loop a phrase)
+tapdance gui out/song.beginner.tap.json
+
 # part 2 only, e.g. a quick 20 s preview
 tapdance render song.mp3 out/song.intermediate.tap.json --start 30 --duration 20 --height 480
 ```
@@ -97,6 +100,37 @@ The `.tap.md` file next to it is a printable dance sheet with one line per 8-cou
 - a countdown ("5 6 7 8") before the first step.
 
 Rendering takes about 3 ms per frame (a 2-minute song at 720p30 renders in about 20 s).
+
+## Interactive player (GUI)
+
+```bash
+tapdance gui out/song.beginner.tap.json            # open existing scripts (all levels of that song)
+tapdance gui "https://www.youtube.com/watch?v=..."  # or a song / URL: missing scripts are created first
+```
+
+This starts a local server (127.0.0.1 only) and opens the player in your browser. It shows the same screen as the video, but you can interact with it:
+
+| | |
+|---|---|
+| **Navigate** | Click a step block to jump to it. Click empty timeline to jump to that time. Drag the timeline or the playhead in the section strip to scrub. The mouse wheel also scrubs. |
+| **Speed** | 1×, ¾, ½ and ¼, with pitch preserved (keys `1`–`4`). |
+| **Practice** | *Loop phrase* repeats the current 8-count (`L`). *Tap clicks* plays a click for every tap, panned to the foot (`C`). |
+| **Keys** | `Space` play/pause · `←/→` previous/next step · `Shift+←/→` previous/next phrase · `Home` start |
+| **Level** | Switch between the generated levels without losing your position. |
+
+### Feet notation (GUI and video)
+The feet are seen from above with the toes up. Every sound lights the part of the foot that makes it, and a mark shows how:
+
+| region | sounds | mark |
+|---|---|---|
+| toe (ball + toes) | toe, ball, change, land | ring: strike |
+| toe | brush / spank | arrow toward the toes / toward the heel |
+| toe | scrape | arrow outward |
+| toe | hop / leap | up arrow / arc toward the other foot |
+| heel | heel, dig, scuff, chug | ring (dig: gold), arrow forward for scuff and chug |
+| whole foot | step, stamp, stomp, jump | rings (stamp/stomp in gold, stomp adds a lift arrow) |
+
+So Toe Heel lights the toe first and then the heel. A dashed outline previews the next part of each foot to strike, and a shadow plus the word WEIGHT shows which foot carries the weight. The styles are defined once in `vocabulary.ACTION_STYLE` and used by both the GUI and the video renderer.
 
 ## Tests
 

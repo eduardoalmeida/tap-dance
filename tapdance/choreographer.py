@@ -327,4 +327,5 @@ def _realise(music: MusicAnalysis, placed: list[tuple[int, int, Section, Placed]
         })
         if p.step.weight_after == "F":
             weight = free
+        moves[-1]["weight"] = weight  # foot carrying the weight after the move
     return moves

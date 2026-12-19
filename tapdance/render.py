@@ -25,7 +25,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from .vocabulary import ACTION_ABBREV
+from .vocabulary import ACTION_ABBREV, ACTION_STYLE
 
 FOOT_COLOR = {"R": (255, 138, 61), "L": (64, 186, 255)}
 BG_TOP, BG_BOTTOM = (18, 18, 30), (34, 26, 48)
@@ -75,7 +75,9 @@ class Renderer:
         self.f_next = _font("bold", int(30 * k))
         self.f_count_big = _font("bold", int(30 * k))
         self.f_huge = _font("bold", int(150 * k))
-        self.title = title or Path(script["song"]["file"]).stem
+        self.f_counts_small = _font("bold", int(24 * k))
+        self.f_tiny_regular = _font("regular", int(13 * k))
+        self.title = title or script["song"].get("title") or Path(script["song"]["file"]).stem
 
         self.moves = script["moves"]
         self.move_starts = [m["start"] for m in self.moves]
@@ -104,7 +106,11 @@ class Renderer:
             a = y / H
             d.line([(0, y), (W, y)], fill=tuple(int(BG_TOP[i] * (1 - a) + BG_BOTTOM[i] * a) for i in range(3)))
         # header
-        d.text((int(30 * k), int(18 * k)), self.title, font=self.f_title, fill=TEXT)
+        title = self.title
+        while d.textlength(title, font=self.f_title) > W * 0.55 and len(title) > 4:
+            title = title[:-2].rstrip() + "…"
+        self.title = title
+        d.text((int(30 * k), int(18 * k)), title, font=self.f_title, fill=TEXT)
         lvl = self.s["level"].upper()
         tw = d.textlength(self.title, font=self.f_title)
         bx = int(30 * k + tw + 18 * k)
@@ -113,9 +119,13 @@ class Renderer:
                             fill={"BEGINNER": (60, 150, 90), "INTERMEDIATE": (190, 130, 40),
                                   "ADVANCED": (190, 60, 70)}.get(lvl, (90, 90, 90)))
         d.text((bx + 10 * k, int(26 * k)), lvl, font=self.f_tiny, fill=TEXT)
-        d.text((bx + bw + 16 * k, int(24 * k)), (f"{self.s['song']['tempo']:.0f} BPM · half-time feel ({self.s['song']['felt_tempo']:.0f}) · counted in 8s"
-                if self.s["song"].get("feel") == "half time" else f"{self.s['song']['tempo']:.0f} BPM · counted in 8s"),
-               font=self.f_small, fill=DIM)
+        info = (f"{self.s['song']['tempo']:.0f} BPM · half-time feel ({self.s['song']['felt_tempo']:.0f})"
+                if self.s["song"].get("feel") == "half time" else f"{self.s['song']['tempo']:.0f} BPM")
+        room = W - 150 * k - (bx + bw + 16 * k)  # keep clear of the clock on the right
+        for cand in (info + " · counted in 8s", info, ""):
+            if d.textlength(cand, font=self.f_small) <= room:
+                break
+        d.text((bx + bw + 16 * k, int(24 * k)), cand, font=self.f_small, fill=DIM)
         # section strip
         x0, x1, y0, y1 = int(30 * k), W - int(30 * k), int(66 * k), int(86 * k)
         self.strip = (x0, x1, y0, y1)
@@ -223,30 +233,132 @@ class Renderer:
         # now line
         d.line([(self.now_x, top - 8 * k), (self.now_x, bot + 8 * k)], fill=TEXT, width=max(2, int(3 * k)))
 
+    # ------------------------------------------------------------- feet
+    # Same drawing as the GUI (gui/static/app.js): feet seen from above, toes up.
+    # The region that strikes lights up (toe / heel / whole foot), a motion mark
+    # shows how (rings = strike, arrows = brush forward / spank back / scrape out /
+    # hop up), the next region of each foot is outlined, and the foot that carries
+    # the weight has a floor shadow.
+    _FOOT_BG = (26, 22, 38)
+
+    def _mix(self, col, a):
+        a = max(0.0, min(1.0, a))
+        return tuple(int(c * a + b * (1 - a)) for c, b in zip(col, self._FOOT_BG))
+
+    def _foot_shapes(self, cx, cy, side, sc):
+        k = 1 if side == "L" else -1
+        E = lambda x, y, rx, ry: [cx + x * sc - rx * sc, cy + y * sc - ry * sc, cx + x * sc + rx * sc, cy + y * sc + ry * sc]
+        toes = [E(k * dx, dy, r, r) for dx, dy, r in ((26, -114, 14), (2, -120, 10.5), (-16, -114, 9.5), (-30, -103, 8.5), (-40, -88, 7.5))]
+        return {
+            "k": k,
+            "toe": [E(k * 6, -50, 44, 56)] + toes,
+            "arch": [E(-k * 4, 22, 31, 46)],
+            "heel": [E(-k * 2, 80, 35, 41)],
+            "center": {"toe": (cx + k * 6 * sc, cy - 62 * sc), "heel": (cx - k * 2 * sc, cy + 80 * sc), "whole": (cx, cy + 5 * sc)},
+        }
+
+    @staticmethod
+    def _region(shapes, region):
+        return shapes["toe"] + shapes["arch"] + shapes["heel"] if region == "whole" else shapes[region]
+
+    def _arrow(self, d, x1, y1, x2, y2, col, w):
+        ang = math.atan2(y2 - y1, x2 - x1)
+        hl = 16 * self.k
+        head = [(x2, y2), (x2 - hl * math.cos(ang - 0.5), y2 - hl * math.sin(ang - 0.5)),
+                (x2 - hl * math.cos(ang + 0.5), y2 - hl * math.sin(ang + 0.5))]
+        d.line([(x1, y1), (x2, y2)], fill=(14, 14, 24), width=w + 5)
+        d.polygon(head, fill=(14, 14, 24), outline=(14, 14, 24), width=4)
+        d.line([(x1, y1), (x2, y2)], fill=col, width=w)
+        d.polygon(head, fill=col)
+
+    def _rings(self, d, x, y, r0, prog, col, n, alpha):
+        for i in range(n):
+            p = min(1.0, max(0.0, prog - i * 0.18))
+            if p <= 0:
+                continue
+            r = (r0 + 34 * p) * self.k
+            d.ellipse([x - r, y - r * 0.8, x + r, y + r * 0.8], outline=self._mix(col, alpha * (1 - p)),
+                      width=max(2, int(4 * self.k)))
+
+    def _motion(self, d, shapes, style, prog, col, alpha, cy):
+        x, y = shapes["center"].get(style["region"], shapes["center"]["toe"])
+        out, k = -shapes["k"], self.k
+        r0 = 60 if style["region"] == "whole" else 36
+        e = 1 - (1 - prog) ** 2
+        white = self._mix(TEXT, alpha)
+        w = max(3, int(6 * k))
+        m = style["motion"]
+        if m in ("down", "tap"):
+            self._rings(d, x, y, r0 * (0.7 if m == "tap" else 1), prog, TEXT, 1, alpha)
+        elif m in ("impact", "stomp"):
+            self._rings(d, x, y, r0, prog, GOLD, 3 if m == "impact" else 2, alpha)
+            if m == "stomp":
+                self._arrow(d, x + out * 95 * k, cy + 40 * k, x + out * 95 * k, cy + (40 - 70 * e) * k, self._mix(col, alpha), w)
+        elif m == "fwd":
+            self._arrow(d, x, y + 30 * k, x, y - (40 + 60 * e) * k, white, w)
+        elif m == "back":
+            self._arrow(d, x, y - 40 * k, x, y + (40 + 60 * e) * k, white, w)
+        elif m == "out":
+            self._arrow(d, x, y, x + out * (50 + 50 * e) * k, y, white, w)
+        elif m == "up":
+            self._arrow(d, x + out * 92 * k, y + 60 * k, x + out * 92 * k, y - (20 + 50 * e) * k, white, w)
+        elif m == "leap":
+            x2 = x - out * 150 * e * k
+            pts = [((1 - u) ** 2 * x + 2 * (1 - u) * u * (x + x2) / 2 + u ** 2 * x2,
+                    (1 - u) ** 2 * (y - 20 * k) + 2 * (1 - u) * u * (y - 140 * k) + u ** 2 * (y - 20 * k))
+                   for u in [i / 12 for i in range(13)]]
+            d.line(pts, fill=white, width=w, joint="curve")
+
+    def _weight_at(self, t: float):
+        i = bisect.bisect_right(self.move_starts, t + 1e-3) - 1
+        for j in range(i, -1, -1):
+            m = self.moves[j]
+            if "weight" in m and (j < i or (m["sounds"] and m["sounds"][-1]["t"] <= t)):
+                return m["weight"]
+        return None
+
     def _draw_feet(self, d: ImageDraw.ImageDraw, t: float) -> None:
         k = self.k
-        cx = {"L": int(940 * k), "R": int(1100 * k)}
-        cy = int(330 * k)
-        # last sound of each foot
+        sc = 0.85 * k
+        cy = int(318 * k)
+        beat = 60.0 / self.s["song"].get("felt_tempo", self.s["song"]["tempo"])
+        weight = self._weight_at(t)
         i = bisect.bisect_right(self.sound_times, t) - 1
-        last = {}
-        while i >= 0 and len(last) < 2 and t - self.sound_times[i] < 0.5:
-            snd = self.sounds[i][1]
-            last.setdefault(snd["foot"], (self.sound_times[i], snd))
-            i -= 1
-        for foot, x in cx.items():
+        for foot, cx in (("L", int(950 * k)), ("R", int(1110 * k))):
             col = FOOT_COLOR[foot]
-            glow = 0.0
-            if foot in last:
-                glow = max(0.0, 1 - (t - last[foot][0]) / 0.25)
-            fill = tuple(int(c * (0.25 + 0.75 * glow) + 25 * (1 - glow)) for c in col)
-            w, h = int(46 * k), int(110 * k)
-            d.ellipse([x - w, cy - h, x + w, cy + int(20 * k)], fill=fill)         # sole + toe
-            d.ellipse([x - int(34 * k), cy + int(10 * k), x + int(34 * k), cy + int(80 * k)], fill=fill)  # heel
-            d.text((x, cy - int(40 * k)), foot, font=self.f_now, fill=(20, 20, 30) if glow > 0.5 else TEXT, anchor="mm")
-            if foot in last and glow > 0:
-                word = last[foot][1]["action"].upper()
-                d.text((x, cy + int(105 * k)), word, font=self.f_next, fill=col, anchor="mt")
+            shapes = self._foot_shapes(cx, cy, foot, sc)
+            last = next((self.sounds[j][1] for j in range(i, max(-1, i - 40), -1) if self.sounds[j][1]["foot"] == foot), None)
+            nxt = next((self.sounds[j][1] for j in range(i + 1, min(len(self.sounds), i + 40)) if self.sounds[j][1]["foot"] == foot), None)
+            if weight == foot:
+                d.ellipse([cx - 70 * sc, cy - 140 * sc, cx + 70 * sc, cy + 150 * sc], fill=self._mix(col, 0.16))
+                d.text((cx - shapes["k"] * 78 * sc, cy + 80 * sc), "WEIGHT", font=self.f_tiny,
+                       fill=self._mix(col, 0.9), anchor="mm")
+            for box in shapes["toe"] + shapes["arch"] + shapes["heel"]:
+                d.ellipse(box, fill=(38, 36, 56), outline=self._mix(col, 0.45), width=max(1, int(2 * k)))
+            glow, prog, style = 0.0, 1.0, None
+            if last:
+                style = ACTION_STYLE.get(last["action"], {"region": "toe", "motion": "down"})
+                prog = min(1.0, (t - last["t"]) / 0.45)
+                held = t < nxt["t"] if nxt else t - last["t"] < beat * 1.5
+                glow = 1 - 0.7 * prog if prog < 1 else (0.3 if held and t - last["t"] < beat * 1.5 else 0.0)
+            if glow > 0:
+                for box in self._region(shapes, style["region"]):
+                    d.ellipse(box, fill=self._mix(col, glow))
+            if nxt and nxt["t"] - t < beat * 1.2:
+                near = 1 - (nxt["t"] - t) / (beat * 1.2)
+                ns = ACTION_STYLE.get(nxt["action"], {"region": "toe"})
+                for box in self._region(shapes, ns["region"]):
+                    for a in range(0, 360, 30):  # dashed outline
+                        d.arc(box, a, a + 16, fill=self._mix(col, 0.35 + 0.6 * near), width=max(2, int(3 * k)))
+            d.text((cx, cy + 22 * sc), foot, font=self.f_next,
+                   fill=(20, 20, 30) if glow > 0.5 else self._mix(TEXT, 0.55), anchor="mm")
+            if last and prog < 1:
+                self._motion(d, shapes, style, prog, col, 1 - prog * 0.6, cy)
+            if last and glow > 0:
+                d.text((cx, cy + 128 * sc), last["action"].upper(), font=self.f_counts_small, fill=col, anchor="mt")
+                d.text((cx, cy + 160 * sc), style.get("hint", ""), font=self.f_tiny_regular, fill=DIM, anchor="mt")
+            elif nxt and nxt["t"] - t < beat * 1.2:
+                d.text((cx, cy + 132 * sc), f"next: {nxt['action']}", font=self.f_small, fill=self._mix(col, 0.7), anchor="mt")
 
     def _draw_beat_counter(self, d: ImageDraw.ImageDraw, t: float) -> None:
         k = self.k
