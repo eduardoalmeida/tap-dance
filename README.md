@@ -57,6 +57,8 @@ tapdance/
     sheet.py         the printable Markdown dance sheet
   render.py          part 2: MP4 video
   gui/               part 2: interactive player (server.py + static/ web page)
+  export.py          packs a song folder for the Android TV app
+android-tv/          Android TV app: the same player page, driven by the remote
 ```
 
 The two parts only meet through the script (`script.py`) and the shared notation (`notation.py`). The video renderer and the GUI never import the choreographer; a test enforces this.
@@ -162,6 +164,19 @@ So Toe Heel lights the toe first and then the heel. A dashed outline previews th
 - **Variation:** each tap varies slightly, the two shoes are tuned a little apart and panned left and right, and accented steps are louder.
 
 Sounds are scheduled about 120 ms ahead on the audio clock, so they stay in time at every speed. The taps keep their natural length when the music is slowed down. A compressor and a soft limiter keep dense advanced passages from clipping.
+
+## Android TV app
+
+`android-tv/` is an app for Android TV (built for an NVIDIA Shield 2019, Android 11). It shows the same player as the GUI, full screen, at 720p, 1080p or 4K, and you drive it with the remote. See [android-tv/README.md](android-tv/README.md) to build and install it.
+
+Send a song to the TV (adb over USB or the network), with all its levels:
+
+```
+tapdance export out/song.beginner.tap.json --adb            # or: tapdance export song.mp3 --adb
+tapdance export <song> --adb --audio original               # the original download (~2.7 MB opus) instead of the WAV (~33 MB)
+```
+
+Without `--adb` the song folder is written to `out/tv/<song>/`. Copy it to `TapDance/` on the TV's storage or to a USB drive.
 
 ## Tests
 

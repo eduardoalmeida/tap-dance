@@ -1,0 +1,35 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'io.github.eduardoalmeida.tapdance.tv'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'io.github.eduardoalmeida.tapdance.tv'
+        minSdk 24
+        // A current target: Play Protect blocks side-loaded apps built for old Android versions.
+        targetSdk 34
+        versionCode 2
+        versionName '0.1.1'
+    }
+    buildTypes {
+        release { minifyEnabled false }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets {
+        main { assets.srcDirs += ["$buildDir/generated/webassets"] }
+    }
+}
+
+// The player UI is the same web page as the desktop GUI: copy it in at build time.
+def webStatic = file("$rootDir/../tapdance/gui/static")
+tasks.register('copyWebAssets', Copy) {
+    from webStatic
+    into "$buildDir/generated/webassets/web"
+}
+preBuild.dependsOn copyWebAssets

@@ -57,3 +57,8 @@ ACTION_STYLE = {
 }
 
 ACTIONS = tuple(ACTION_STYLE)
+
+
+def actions_table() -> dict[str, dict]:
+    """The notation as stored in scripts (``script["actions"]``): style + abbrev per action."""
+    return {k: {**v, "abbrev": ACTION_ABBREV[k]} for k, v in ACTION_STYLE.items()}

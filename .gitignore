@@ -6,3 +6,10 @@ out/
 .pytest_cache/
 examples/*.wav
 *.webm
+# Android TV app (android-tv/)
+android-tv/.gradle/
+android-tv/build/
+android-tv/app/build/
+android-tv/local.properties
+android-tv/.idea/
+*.apk

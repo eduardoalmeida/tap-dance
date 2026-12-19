@@ -4,9 +4,13 @@ browser page in ``static/`` (canvas player with seeking, slow motion, loops).
 Only binds to 127.0.0.1. Endpoints:
 
     /                      the player page (static/index.html, app.js, style.css)
+    /api/library           the songs on offer (here: the one song of this session)
     /api/session           song title, available levels, action styles
     /api/script?level=X    the tap script of a level
     /audio                 the song (served with Range support, so seeking works)
+
+The Android TV app serves the same endpoints from its song folders, with a
+``song=<id>`` parameter; this server has a single song and ignores it.
 """
 
 from __future__ import annotations
@@ -22,7 +26,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from .. import script as script_io
-from ..notation import ACTION_ABBREV, ACTION_STYLE, LEVEL_NAMES
+from ..notation import LEVEL_NAMES, actions_table
 
 STATIC = Path(__file__).parent / "static"
 LEVEL_ORDER = list(LEVEL_NAMES.values())
@@ -36,12 +40,22 @@ class Session:
         self.title = title
         self.initial = initial if initial in scripts else next(iter(self.scripts))
 
+    def library(self) -> dict:
+        sc = script_io.load(self.scripts[self.initial])
+        return {
+            "songs": [{"id": "0", "title": self.title, "levels": list(self.scripts),
+                       "tempo": sc["song"]["tempo"], "duration": sc["song"]["duration"]}],
+            "folders": [str(self.scripts[self.initial].parent)],
+            "canPick": False,
+            "picked": 0,
+        }
+
     def info(self) -> dict:
         return {
             "title": self.title,
             "levels": list(self.scripts),
             "initial": self.initial,
-            "actions": {k: {**v, "abbrev": ACTION_ABBREV[k]} for k, v in ACTION_STYLE.items()},
+            "actions": actions_table(),  # for scripts made before they carried their notation
         }
 
 
@@ -94,6 +108,8 @@ def make_handler(session: Session):
         def do_GET(self):
             url = urlparse(self.path)
             path = url.path
+            if path == "/api/library":
+                return self._json(session.library())
             if path == "/api/session":
                 return self._json(session.info())
             if path == "/api/script":

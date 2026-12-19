@@ -96,8 +96,13 @@ def cmd_make(args) -> None:
         cmd_render(args, p)
 
 
-def cmd_gui(args) -> None:
-    from .gui.server import Session, audio_for, find_scripts, serve
+def _song_and_scripts(args) -> tuple[Path, dict[str, Path], str, str]:
+    """Audio, scripts by level, title and initial level for ``gui`` and ``export``.
+
+    SONG may be an existing ``*.tap.json`` (its sibling levels are used) or a song
+    file / URL (missing levels are choreographed first).
+    """
+    from .gui.server import audio_for, find_scripts
 
     if args.song.lower().endswith(".tap.json"):
         sp = Path(args.song)
@@ -106,23 +111,42 @@ def cmd_gui(args) -> None:
         sc = script_io.load(sp)
         title = args.title or sc["song"].get("title") or audio.stem
         initial = sc["level"] if args.level == "all" else args.level
-    else:
-        song = _resolve_song(args)
-        out_dir = Path(args.out or song.parent)
-        scripts = {}
-        missing = []
-        for lvl in _levels(args.level):
-            p = out_dir / f"{song.stem}.{lvl}.tap.json"
-            (scripts.__setitem__(lvl, p) if p.exists() and not args.regenerate else missing.append(lvl))
-        if missing:
-            level_arg = args.level
-            for lvl in missing:
-                args.level = lvl
-                scripts[lvl] = cmd_choreograph(args)[0]
-            args.level = level_arg
-        audio, title = song, args.title
-        initial = "beginner" if args.level == "all" else args.level
-    serve(Session(audio, scripts, title or audio.stem, initial), port=args.port, open_browser=not args.no_browser)
+        if args.level != "all":
+            scripts = {args.level: scripts[args.level]}
+        return audio, scripts, title, initial
+    song = _resolve_song(args)
+    out_dir = Path(args.out or song.parent)
+    scripts = {}
+    missing = []
+    for lvl in _levels(args.level):
+        p = out_dir / f"{song.stem}.{lvl}.tap.json"
+        (scripts.__setitem__(lvl, p) if p.exists() and not args.regenerate else missing.append(lvl))
+    if missing:
+        level_arg = args.level
+        for lvl in missing:
+            args.level = lvl
+            scripts[lvl] = cmd_choreograph(args)[0]
+        args.level = level_arg
+    scripts = {lvl: scripts[lvl] for lvl in LEVEL_NAMES.values() if lvl in scripts}
+    initial = "beginner" if args.level == "all" else args.level
+    return song, scripts, args.title or args._song_title or song.stem, initial
+
+
+def cmd_gui(args) -> None:
+    from .gui.server import Session, serve
+
+    audio, scripts, title, initial = _song_and_scripts(args)
+    serve(Session(audio, scripts, title, initial), port=args.port, open_browser=not args.no_browser)
+
+
+def cmd_export(args) -> None:
+    from .export import adb_push, export_song
+
+    audio, scripts, title, _ = _song_and_scripts(args)
+    folder = export_song(audio, scripts, title, Path(args.dest), audio_format=args.audio)
+    print(f"exported {folder}")
+    if args.adb:
+        print(adb_push(folder, serial=args.serial))
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -168,6 +192,18 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--no-browser", action="store_true", help="don't open the browser automatically")
     p.set_defaults(func=cmd_gui)
+
+    p = sub.add_parser("export", help="pack a song folder (audio + scripts) for the Android TV app")
+    p.add_argument("song", help="audio file, YouTube URL or an existing *.tap.json")
+    create_opts(p)
+    p.add_argument("--regenerate", action="store_true", help="re-create scripts even if they exist")
+    p.add_argument("--title", default=None)
+    p.add_argument("--dest", default="out/tv", help="where to write the song folder (default: out/tv)")
+    p.add_argument("--audio", choices=["wav", "original"], default="wav",
+                   help="wav (default, best quality) or the original download (e.g. opus, much smaller)")
+    p.add_argument("--adb", action="store_true", help="also copy it to the TV with adb")
+    p.add_argument("--serial", default=None, help="adb device (e.g. 192.168.1.20:5555) if several are connected")
+    p.set_defaults(func=cmd_export)
 
     args = ap.parse_args(argv)
     args.func(args)

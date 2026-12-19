@@ -1,13 +1,19 @@
 /* Tap Dance Player - interactive version of the video renderer.
  * Canvas uses a fixed logical size (W x H) scaled to the window.
+ *
+ * Runs in two hosts with the same API (api/library, api/session, api/script, audio):
+ *   - the desktop GUI (tapdance gui, Python server), mouse + keyboard
+ *   - the Android TV app (WebView, window.TapTV bridge), driven by the remote
  */
 "use strict";
+
+const TV = !!window.TapTV;
 
 const W = 1280, H = 640;
 const FOOT = { R: "#ff8a3d", L: "#40baff" };
 const GOLD = "#ffd250", TEXT = "#f0f0f5", DIM = "#9696aa", FAINT = "#555569";
 const SECTION_COLORS = ["#785ac8", "#3c9682", "#be5a6e", "#b48c3c", "#5078be", "#969646"];
-const FONT = '"Segoe UI", system-ui, sans-serif';
+const FONT = '"Segoe UI", Roboto, system-ui, sans-serif';
 const font = (size, bold = true) => `${bold ? "bold " : ""}${size}px ${FONT}`;
 
 // layout
@@ -17,7 +23,7 @@ const LANE = { L: 482, R: 576 };
 const LANE_H = 74;
 const HW_TOP = LANE.L - LANE_H / 2, HW_BOT = LANE.R + LANE_H / 2;
 const COUNTS_Y = 430;
-const FEET = { L: 960, R: 1125, cy: 238 };
+const FEET = { L: 960, R: 1125, cy: 228 };
 
 const $ = (id) => document.getElementById(id);
 const audio = $("audio");
@@ -30,7 +36,15 @@ const S = {
   rate: 1, loop: null, loopOn: false, clicks: false,
   drag: null, hits: [], hover: null, scale: 1,
   lastAT: 0, lastPerf: 0, prevT: 0,
+  library: null, songId: null, screen: "library", zone: "stage",
+  renderScale: 1, frameGaps: [], lastFrame: 0,
 };
+const getJSON = async (url) => {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  return r.json();
+};
+const esc = (x) => String(x).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ------------------------------------------------------------------ helpers
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -55,7 +69,15 @@ function rgba(hex, a) {
 }
 function rr(x, y, w, h, r) {
   ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
+  if (ctx.roundRect) { ctx.roundRect(x, y, w, h, r); return; }
+  // older WebViews (Chrome < 99, e.g. Android TV images with WebView 90)
+  r = Math.max(0, Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2));
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
 }
 function text(str, x, y, f, color, align = "left", base = "alphabetic") {
   ctx.font = f; ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = base;
@@ -64,28 +86,95 @@ function text(str, x, y, f, color, align = "left", base = "alphabetic") {
 
 // ------------------------------------------------------------------ loading
 async function init() {
-  S.session = await (await fetch("api/session")).json();
-  S.actions = S.session.actions;
+  document.body.classList.toggle("tv", TV);
+  audio.preservesPitch = true;
+  bindUI();
+  resize();
+  requestAnimationFrame(frame);
+  S.library = await getJSON("api/library");
+  // the desktop GUI serves one song: go straight to it; the TV always starts at the library
+  if (!TV && S.library.songs.length === 1) await openSong(S.library.songs[0].id);
+  else showLibrary();
+}
+
+async function openSong(id) {
+  const loading = $("loading");
+  loading.textContent = "Loading song…";
+  loading.classList.remove("hidden");
+  showScreen("player");
+  S.songId = id;
+  S.script = null;
+  const q = `song=${encodeURIComponent(id)}`;
+  S.session = await getJSON(`api/session?${q}`);
   $("title").textContent = S.session.title;
   document.title = `${S.session.title} - Tap Dance Player`;
   const sel = $("level");
+  sel.innerHTML = "";
   for (const lvl of S.session.levels) {
     const o = document.createElement("option"); o.value = lvl; o.textContent = lvl; sel.appendChild(o);
   }
   sel.value = S.session.initial;
-  sel.onchange = () => loadScript(sel.value);
-  audio.src = "audio";
-  audio.preservesPitch = true;
+  audio.addEventListener("canplay", () => loading.classList.add("hidden"), { once: true });
+  audio.src = `audio?${q}`;
   await loadScript(S.session.initial);
-  audio.addEventListener("canplay", () => $("loading").classList.add("hidden"), { once: true });
-  bindUI();
-  resize();
-  requestAnimationFrame(frame);
+  updateLevelButton();
+  S.zone = "stage";
+}
+
+function showScreen(name) {
+  S.screen = name;
+  $("library").classList.toggle("hidden", name !== "library");
+  $("player").classList.toggle("hidden", name !== "player");
+  if (name === "player") resize();
+}
+
+// ------------------------------------------------------------------ library
+function showLibrary() {
+  audio.pause();
+  showScreen("library");
+  renderLibrary();
+}
+async function refreshLibrary() {
+  S.library = await getJSON("api/library");
+  renderLibrary();
+}
+function renderLibrary() {
+  const lib = S.library || { songs: [], folders: [] };
+  const list = $("songs");
+  list.innerHTML = "";
+  if (!lib.songs.length) {
+    list.innerHTML = `<p class="empty">No songs found yet.</p>`;
+  }
+  for (const song of lib.songs) {
+    const b = document.createElement("button");
+    b.className = "song nav";
+    const meta = [song.levels.join(" · ")];
+    if (song.tempo) meta.push(`${Math.round(song.tempo)} BPM`);
+    if (song.duration) meta.push(mmss(song.duration));
+    b.innerHTML = `<span class="t">${esc(song.title)}</span><span class="m">${esc(meta.join("  ·  "))}</span>`;
+    b.onclick = () => openSong(song.id).catch(showError);
+    list.appendChild(b);
+  }
+  $("folders").innerHTML = (lib.folders || []).map((f) => `<li>${esc(f)}</li>`).join("");
+  $("libhelp").textContent = lib.help || "";
+  $("pick").classList.toggle("hidden", !lib.canPick);
+  $("forget").classList.toggle("hidden", !lib.picked);
+  if (TV) focusFirst(libraryItems());
+}
+const libraryItems = () => [...document.querySelectorAll("#library button")].filter((b) => b.offsetParent);
+window.onFolderPicked = () => refreshLibrary().catch(showError);
+function showError(e) {
+  console.error(e);
+  const l = $("loading");
+  l.textContent = `Error: ${e.message || e}`;
+  l.classList.remove("hidden");
 }
 
 async function loadScript(level) {
-  const sc = await (await fetch(`api/script?level=${encodeURIComponent(level)}`)).json();
+  const sc = await getJSON(`api/script?song=${encodeURIComponent(S.songId)}&level=${encodeURIComponent(level)}`);
   S.script = sc;
+  S.level = level;
+  S.actions = sc.actions || S.session.actions || {};
   S.moves = sc.moves;
   S.moveT = S.moves.map((m) => m.start);
   S.sounds = [];
@@ -198,7 +287,9 @@ function auditionMove(m) {
 }
 
 // ------------------------------------------------------------------ frame
-function frame() {
+function frame(now) {
+  if (S.screen !== "player" || !S.script) { S.lastFrame = 0; requestAnimationFrame(frame); return; }
+  watchFrameRate(now);
   const t = currentTime();
   // loop the phrase
   if (S.loopOn && S.loop && !audio.paused && !S.drag && t >= S.loop.end) {
@@ -460,10 +551,11 @@ function drawFeet(t) {
     if (last && prog < 1) drawMotion(p, style, foot, prog, col, 1 - prog * 0.6);
     // caption
     if (last && glow > 0) {
-      text(last.action.toUpperCase(), cx, cy + 172, font(24), col, "center");
-      text(style.hint || "", cx, cy + 192, font(13, false), DIM, "center");
+      // captions end above the count row (COUNTS_Y)
+      text(last.action.toUpperCase(), cx, cy + 165, font(24), col, "center");
+      text(style.hint || "", cx, cy + 183, font(13, false), DIM, "center");
     } else if (next && next.t - t < beat * 1.2) {
-      text(`next: ${next.action}`, cx, cy + 172, font(16, false), rgba(col, 0.7), "center");
+      text(`next: ${next.action}`, cx, cy + 165, font(16, false), rgba(col, 0.7), "center");
     }
   }
 }
@@ -562,6 +654,20 @@ function bindUI() {
   canvas.addEventListener("pointercancel", end);
   canvas.addEventListener("wheel", (ev) => { ev.preventDefault(); seek(currentTime() + (ev.deltaY + ev.deltaX) / S.pps); }, { passive: false });
 
+  $("level").onchange = () => loadScript($("level").value).then(updateLevelButton).catch(showError);
+  $("levelbtn").onclick = cycleLevel;
+  $("back").onclick = showLibrary;
+  $("rescan").onclick = () => refreshLibrary().catch(showError);
+  $("pick").onclick = () => TV && window.TapTV.pickFolder();
+  $("forget").onclick = () => { if (TV) window.TapTV.forgetFolders(); refreshLibrary().catch(showError); };
+  for (const b of document.querySelectorAll(".step")) {
+    // remote-friendly volume steppers (sliders are hard to use with a D-pad)
+    b.onclick = () => {
+      const input = $(b.dataset.for);
+      input.value = clamp(Number(input.value) + Number(b.dataset.delta), Number(input.min), Number(input.max));
+      input.dispatchEvent(new Event("input"));
+    };
+  }
   $("play").onclick = togglePlay;
   $("prev").onclick = (ev) => (ev.shiftKey ? stepPhrase(-1) : stepMove(-1));
   $("next").onclick = (ev) => (ev.shiftKey ? stepPhrase(1) : stepMove(1));
@@ -575,18 +681,21 @@ function bindUI() {
   taps.setVolume(vols.taps ?? 0.8);
   $("volume").value = audio.volume;
   $("tapvol").value = taps.volume;
-  $("volume").oninput = (ev) => { audio.volume = Number(ev.target.value); saveVols(); };
+  $("volume").oninput = (ev) => { audio.volume = Number(ev.target.value); saveVols(); showVols(); };
   $("tapvol").oninput = (ev) => {
     taps.setVolume(Number(ev.target.value));
     if (!S.clicks && taps.volume > 0) toggleClicks(); // moving the slider turns the taps on
-    saveVols();
+    saveVols(); showVols();
   };
+  showVols();
   S.saveVols = saveVols;
   if (vols.on) { S.clicks = true; $("clicks").classList.add("on"); }
   for (const ev of ["pause", "seeking", "ratechange"]) audio.addEventListener(ev, resetTaps);
   audio.addEventListener("play", () => { if (S.clicks) taps.ensure(); resetTaps(); });
   window.addEventListener("resize", resize);
   window.addEventListener("keydown", (ev) => {
+    if (TV && tvKey(ev)) { ev.preventDefault(); return; }
+    if (S.screen !== "player") return;
     if (ev.target.tagName === "SELECT" || ev.target.tagName === "INPUT") return;
     const k = ev.key;
     if (k === " ") { ev.preventDefault(); togglePlay(); }
@@ -613,15 +722,138 @@ function toggleClicks() {
   if (!S.clicks) taps.cancel(); else S.tapUntil = undefined;
   if (S.saveVols) S.saveVols();
 }
-function resize() {
-  const wrap = $("stage-wrap");
-  const s = Math.min(wrap.clientWidth / W, wrap.clientHeight / H);
-  const dpr = window.devicePixelRatio || 1;
-  canvas.style.width = `${Math.floor(W * s)}px`;
-  canvas.style.height = `${Math.floor(H * s)}px`;
-  canvas.width = Math.floor(W * s * dpr);
-  canvas.height = Math.floor(H * s * dpr);
-  S.scale = s * dpr;
+function showVols() {
+  $("musicval").textContent = `${Math.round(audio.volume * 100)}%`;
+  $("tapval").textContent = `${Math.round(taps.volume * 100)}%`;
+}
+function updateLevelButton() {
+  $("levelbtn").textContent = `Level: ${S.level || ""}`;
+  $("level").value = S.level;
+}
+function cycleLevel() {
+  const lv = S.session.levels;
+  const next = lv[(lv.indexOf(S.level) + 1) % lv.length];
+  loadScript(next).then(updateLevelButton).catch(showError);
 }
 
-init().catch((e) => { $("loading").textContent = `Error: ${e.message}`; console.error(e); });
+// ------------------------------------------------------------------ TV remote
+// Stage (default): OK play/pause · ◀ ▶ step · ▲ previous phrase · ▼ go to the controls
+// Controls bar:    ◀ ▶ ▲ ▼ move between buttons · OK press · ▲ from the top row / Back: stage
+// Anywhere:        ⏯ play/pause · ⏪ ⏩ phrase · Back: controls → stage → song list → exit
+const barItems = () => [...document.querySelectorAll("footer button")].filter((b) => b.offsetParent);
+function focusFirst(items, preferred) {
+  const el = (preferred && items.includes(preferred) && preferred) || items[0];
+  if (el) el.focus({ preventScroll: true });
+}
+function moveFocus(items, dir) {
+  if (!items.length) return;
+  const i = items.indexOf(document.activeElement);
+  items[clamp(i < 0 ? 0 : i + dir, 0, items.length - 1)].focus({ preventScroll: true });
+}
+/** Moves the focus to the nearest button in a direction (D-pad), or returns false at the edge. */
+function moveFocusSpatial(items, dx, dy) {
+  const cur = document.activeElement;
+  if (!items.includes(cur)) { focusFirst(items); return true; }
+  const a = cur.getBoundingClientRect();
+  const ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+  let best = null, bestScore = Infinity;
+  for (const el of items) {
+    if (el === cur) continue;
+    const b = el.getBoundingClientRect();
+    const bx = b.left + b.width / 2, by = b.top + b.height / 2;
+    const along = dx ? (bx - ax) * dx : (by - ay) * dy;   // distance in the wanted direction
+    const across = dx ? Math.abs(by - ay) : Math.abs(bx - ax);
+    if (along <= 4) continue;
+    if (dx && across > a.height) continue;                 // left/right: stay in the row
+    const score = along + across * 3;
+    if (score < bestScore) { bestScore = score; best = el; }
+  }
+  if (!best) return false;
+  best.focus({ preventScroll: true });
+  return true;
+}
+function enterBar() {
+  S.zone = "bar";
+  document.body.classList.add("bar");
+  focusFirst(barItems(), S.lastBarFocus);
+}
+function leaveBar() {
+  S.lastBarFocus = document.activeElement;
+  S.zone = "stage";
+  document.body.classList.remove("bar");
+  if (document.activeElement) document.activeElement.blur();
+}
+/** Back button (called by the Android activity). Returns false when the app should close. */
+window.tvBack = () => {
+  if (S.screen === "player") {
+    if (S.zone === "bar") leaveBar(); else showLibrary();
+    return true;
+  }
+  return false;
+};
+function tvKey(ev) {
+  const k = ev.key;
+  if (k === "MediaPlayPause" || k === "MediaPlay" || k === "MediaPause") {
+    if (S.screen === "player") togglePlay();
+    return true;
+  }
+  if (k === "MediaFastForward" || k === "MediaTrackNext") { if (S.screen === "player") stepPhrase(1); return true; }
+  if (k === "MediaRewind" || k === "MediaTrackPrevious") { if (S.screen === "player") stepPhrase(-1); return true; }
+  if (k === "GoBack" || k === "BrowserBack" || k === "Escape") { window.tvBack(); return true; }
+  if (S.screen === "library") {
+    if (k === "ArrowDown" || k === "ArrowRight") { moveFocus(libraryItems(), 1); return true; }
+    if (k === "ArrowUp" || k === "ArrowLeft") { moveFocus(libraryItems(), -1); return true; }
+    return false; // OK = click on the focused button
+  }
+  if (S.zone === "bar") {
+    if (k === "ArrowRight") { moveFocusSpatial(barItems(), 1, 0) || moveFocus(barItems(), 1); return true; }
+    if (k === "ArrowLeft") { moveFocusSpatial(barItems(), -1, 0) || moveFocus(barItems(), -1); return true; }
+    if (k === "ArrowUp") { if (!moveFocusSpatial(barItems(), 0, -1)) leaveBar(); return true; }
+    if (k === "ArrowDown") { moveFocusSpatial(barItems(), 0, 1); return true; }
+    return false; // OK = click on the focused button
+  }
+  // stage
+  if (k === "Enter" || k === " ") { togglePlay(); return true; }
+  if (k === "ArrowLeft") { stepMove(-1); return true; }
+  if (k === "ArrowRight") { stepMove(1); return true; }
+  if (k === "ArrowUp") { stepPhrase(-1); return true; }
+  if (k === "ArrowDown") { enterBar(); return true; }
+  return false;
+}
+
+// ------------------------------------------------------------------ sizing
+// The canvas backing store follows the physical pixels (720p, 1080p, 4K...). If
+// drawing can't keep up (e.g. 4K on a small GPU) the render scale drops a step.
+function resize() {
+  const wrap = $("stage-wrap");
+  if (!wrap.clientWidth || !wrap.clientHeight) return;
+  const s = Math.min(wrap.clientWidth / W, wrap.clientHeight / H);
+  // screen pixels per CSS pixel: devicePixelRatio, unless the page is zoomed out to fit (TV)
+  const dpr = Math.min(window.devicePixelRatio || 1, (screen.width * (window.devicePixelRatio || 1)) / window.innerWidth) || 1;
+  const k = Math.min(dpr * S.renderScale, 3840 / (W * s)); // never more than 4K wide
+  canvas.style.width = `${Math.floor(W * s)}px`;
+  canvas.style.height = `${Math.floor(H * s)}px`;
+  canvas.width = Math.floor(W * s * k);
+  canvas.height = Math.floor(H * s * k);
+  S.scale = s * k;
+  console.log(`display ${screen.width}x${screen.height} css @${dpr}x, canvas ${canvas.width}x${canvas.height} (render scale ${S.renderScale.toFixed(2)})`);
+}
+function watchFrameRate(now) {
+  const gap = now - S.lastFrame;
+  // only judge frames while playing; long gaps are a throttled/background window, not a slow GPU
+  if (S.lastFrame && !document.hidden && !audio.paused && gap < 100) {
+    S.frameGaps.push(gap);
+    if (S.frameGaps.length >= 90) {
+      const avg = S.frameGaps.reduce((a, b) => a + b, 0) / S.frameGaps.length;
+      S.frameGaps = [];
+      if (avg > 24 && S.renderScale > 0.5) { // below ~40 fps
+        S.renderScale = Math.max(0.5, S.renderScale * 0.8);
+        console.log(`slow frames (${avg.toFixed(1)} ms): lowering the render scale`);
+        resize();
+      }
+    }
+  }
+  S.lastFrame = now;
+}
+
+init().catch(showError);

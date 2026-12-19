@@ -76,3 +76,13 @@ def test_audio_is_found_wherever_the_command_runs(tmp_path, monkeypatch):
     script_io.save(sc, out / "song.beginner.tap.json")
     monkeypatch.chdir(tmp_path.parent)                 # run from somewhere else
     assert audio_for(out / "song.beginner.tap.json").resolve() == song.resolve()
+
+
+def test_library_lists_the_song_like_the_tv_app(server):
+    base, _ = server
+    lib = json.loads(get(base + "/api/library")[2])
+    assert [s["title"] for s in lib["songs"]] == ["Song"]
+    assert lib["songs"][0]["levels"] == ["beginner", "advanced"]
+    # the page always passes song=<id>; the desktop server has one song and ignores it
+    sc = json.loads(get(base + f"/api/script?song={lib['songs'][0]['id']}&level=beginner")[2])
+    assert sc["level"] == "beginner"

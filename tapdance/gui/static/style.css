@@ -63,3 +63,48 @@ button.active, button.toggle.on {
 .vol { display: flex; align-items: center; gap: 6px; }
 .vol input { width: 90px; accent-color: var(--gold); }
 .keys { font-size: 12px; margin-left: auto; }
+
+/* ---------------------------------------------------------------- screens */
+.hidden { display: none !important; }
+#player { display: flex; flex-direction: column; height: 100%; }
+body.tv .desktoponly, body:not(.tv) .tvonly { display: none !important; }
+.small { font-size: 13px; }
+
+#library {
+  height: 100%; overflow: auto; padding: 4vh 6vw;
+  display: flex; flex-direction: column; gap: 10px;
+}
+#library h1 { margin: 0; font-size: 34px; }
+#songs { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+#songs .empty { color: var(--muted); }
+button.song {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  text-align: left; padding: 14px 18px; border-radius: 12px;
+}
+button.song .t { font-size: 20px; font-weight: 700; }
+button.song .m { color: var(--muted); text-transform: capitalize; }
+.libfoot { display: flex; justify-content: space-between; gap: 24px; margin-top: auto; padding-top: 20px; }
+.libfoot ul { margin: 4px 0; padding-left: 18px; word-break: break-all; }
+.libactions { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
+.val { min-width: 3.2em; text-align: center; font-variant-numeric: tabular-nums; }
+
+/* ---------------------------------------------------------------- TV (10-foot UI, remote) */
+/* Sizes are in CSS px: a 1080p TV at density 320 has a 960x540 CSS viewport (720p
+ * and 4K TVs give the same CSS size at other densities), so 12px is ~2.2% of the
+ * screen height, the smallest text that stays readable from the sofa. */
+body.tv { font-size: 13px; }
+body.tv #library { padding: 6vh 7vw; }           /* keep clear of TV overscan */
+body.tv #library h1 { font-size: 30px; }
+body.tv button.song .t { font-size: 18px; }
+body.tv button.song .m { font-size: 13px; }
+body.tv header { padding: 6px 4vw 4px; }
+body.tv header .title { font-size: 16px; }
+body.tv footer { padding: 6px 4vw 10px; gap: 6px 8px; }
+body.tv footer .group { gap: 5px; }
+body.tv footer .vols { gap: 16px; }
+body.tv button { padding: 4px 9px; font-size: 13px; border-radius: 7px; }
+body.tv button.big { width: 44px; height: 30px; font-size: 16px; }
+body.tv .keys { font-size: 11px; width: 100%; margin-left: 0; text-align: center; }
+body.tv button:focus { outline: 3px solid var(--gold); outline-offset: 1px; }
+body.tv button.song:focus { background: #3a3456; }
+body.tv:not(.bar) footer button { opacity: 0.8; }

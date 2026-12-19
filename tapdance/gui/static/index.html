@@ -3,51 +3,91 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+  // TV: lay the page out at 960x540 CSS px on every screen (720p, 1080p, 4K, any
+  // density); the WebView scales it to fit and the canvas still draws at full resolution.
+  if (window.TapTV) document.querySelector('meta[name=viewport]').content = "width=960, user-scalable=no";
+</script>
 <title>Tap Dance Player</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <div class="title"><span id="title">Loading…</span></div>
-  <label class="level">Level
-    <select id="level"></select>
-  </label>
-  <div id="tempo" class="muted"></div>
-</header>
 
-<main id="stage-wrap">
-  <canvas id="stage" aria-label="Tap notation player"></canvas>
-  <div id="loading">Loading song…</div>
-</main>
-
-<footer>
-  <button id="play" class="big" title="Play / pause (Space)">▶</button>
-  <button id="prev" title="Previous step (←), previous phrase (Shift+←)">⏮</button>
-  <button id="next" title="Next step (→), next phrase (Shift+→)">⏭</button>
-  <div id="time" class="mono">0:00.0 / 0:00</div>
-
-  <div class="group" role="group" aria-label="Speed">
-    <span class="muted">Speed</span>
-    <button class="speed active" data-rate="1" title="Normal speed (1)">1×</button>
-    <button class="speed" data-rate="0.75" title="3/4 speed (2)">¾</button>
-    <button class="speed" data-rate="0.5" title="1/2 speed (3)">½</button>
-    <button class="speed" data-rate="0.25" title="1/4 speed (4)">¼</button>
+<section id="library" class="hidden">
+  <h1>Tap Dance</h1>
+  <p class="muted">Choose a song</p>
+  <div id="songs"></div>
+  <div class="libfoot">
+    <div>
+      <p class="muted small">Songs are read from:</p>
+      <ul id="folders" class="small"></ul>
+      <p id="libhelp" class="muted small"></p>
+    </div>
+    <div class="libactions">
+      <button id="pick" class="nav hidden">Add a folder…</button>
+      <button id="forget" class="nav hidden">Forget added folders</button>
+      <button id="rescan" class="nav">Rescan</button>
+    </div>
   </div>
+</section>
 
-  <div class="group">
-    <button id="loop" class="toggle" title="Loop the current 8-count phrase (L)">⟲ Loop phrase</button>
-    <button id="clicks" class="toggle" title="Synthesised tap shoe sounds for every step (C)">♪ Tap sounds</button>
-  </div>
+<div id="player" class="hidden">
+  <header>
+    <div class="title"><span id="title">Loading…</span></div>
+    <label class="level desktoponly">Level
+      <select id="level"></select>
+    </label>
+    <div id="tempo" class="muted"></div>
+  </header>
 
-  <div class="group vols">
-    <label class="vol" title="Music volume"><span class="muted">Music</span>
-      <input id="volume" type="range" min="0" max="1" step="0.05" value="1"></label>
-    <label class="vol" title="Tap sounds volume"><span class="muted">Taps</span>
-      <input id="tapvol" type="range" min="0" max="1.5" step="0.05" value="0.8"></label>
-  </div>
+  <main id="stage-wrap">
+    <canvas id="stage" aria-label="Tap notation player"></canvas>
+    <div id="loading" class="hidden">Loading song…</div>
+  </main>
 
-  <div class="keys muted">Space play · ←/→ step · Shift+←/→ phrase · 1-4 speed · L loop · C tap sounds · click a step while paused to hear it · click or drag the timeline</div>
-</footer>
+  <footer>
+    <button id="back" class="tvonly" title="Back to the songs">☰ Songs</button>
+    <button id="play" class="big" title="Play / pause (Space)">▶</button>
+    <button id="prev" title="Previous step (←), previous phrase (Shift+←)">⏮</button>
+    <button id="next" title="Next step (→), next phrase (Shift+→)">⏭</button>
+    <div id="time" class="mono">0:00.0 / 0:00</div>
+
+    <button id="levelbtn" class="tvonly" title="Change the level">Level</button>
+
+    <div class="group" role="group" aria-label="Speed">
+      <span class="muted">Speed</span>
+      <button class="speed active" data-rate="1" title="Normal speed (1)">1×</button>
+      <button class="speed" data-rate="0.75" title="3/4 speed (2)">¾</button>
+      <button class="speed" data-rate="0.5" title="1/2 speed (3)">½</button>
+      <button class="speed" data-rate="0.25" title="1/4 speed (4)">¼</button>
+    </div>
+
+    <div class="group">
+      <button id="loop" class="toggle" title="Loop the current 8-count phrase (L)">⟲ Loop phrase</button>
+      <button id="clicks" class="toggle" title="Synthesised tap shoe sounds for every step (C)">♪ Tap sounds</button>
+    </div>
+
+    <div class="group vols">
+      <div class="vol" title="Music volume">
+        <span class="muted">Music</span>
+        <button class="step tvonly" data-for="volume" data-delta="-0.1" aria-label="Music quieter">−</button>
+        <input id="volume" class="desktoponly" type="range" min="0" max="1" step="0.05" value="1">
+        <span id="musicval" class="tvonly val"></span>
+        <button class="step tvonly" data-for="volume" data-delta="0.1" aria-label="Music louder">+</button>
+      </div>
+      <div class="vol" title="Tap sounds volume">
+        <span class="muted">Taps</span>
+        <button class="step tvonly" data-for="tapvol" data-delta="-0.1" aria-label="Taps quieter">−</button>
+        <input id="tapvol" class="desktoponly" type="range" min="0" max="1.5" step="0.05" value="0.8">
+        <span id="tapval" class="tvonly val"></span>
+        <button class="step tvonly" data-for="tapvol" data-delta="0.1" aria-label="Taps louder">+</button>
+      </div>
+    </div>
+
+    <div class="keys muted desktoponly">Space play · ←/→ step · Shift+←/→ phrase · 1-4 speed · L loop · C tap sounds · click a step while paused to hear it · click or drag the timeline</div>
+    <div class="keys muted tvonly">OK play/pause · ◀ ▶ step · ▲ previous phrase · ▼ controls · ⏪ ⏩ phrase · Back songs</div>
+  </footer>
+</div>
 
 <audio id="audio" preload="auto"></audio>
 <script src="taps.js"></script>

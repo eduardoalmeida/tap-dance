@@ -23,7 +23,7 @@ import random
 from dataclasses import dataclass
 
 from .analysis import BEATS_PER_PHRASE, MusicAnalysis, Section
-from ..notation import ADVANCED, BEGINNER, INTERMEDIATE, LEVEL_BY_NAME, LEVEL_NAMES
+from ..notation import ADVANCED, BEGINNER, INTERMEDIATE, LEVEL_BY_NAME, LEVEL_NAMES, actions_table
 from .vocabulary import STEPS, STEPS_BY_NAME, Step, glossary
 
 EPS = 1e-6
@@ -271,6 +271,8 @@ def choreograph(music: MusicAnalysis, level: str | int = "beginner", seed: int =
         ],
         "moves": moves,
         "glossary": glossary([STEPS_BY_NAME[n] for n in used]),
+        # how each sound is labelled and drawn: makes the script playable on its own
+        "actions": actions_table(),
     }
 
 
