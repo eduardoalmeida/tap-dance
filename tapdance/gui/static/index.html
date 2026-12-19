@@ -36,18 +36,21 @@
 
   <div class="group">
     <button id="loop" class="toggle" title="Loop the current 8-count phrase (L)">⟲ Loop phrase</button>
-    <button id="clicks" class="toggle" title="Play a click on every tap (C)">♪ Tap clicks</button>
+    <button id="clicks" class="toggle" title="Synthesised tap shoe sounds for every step (C)">♪ Tap sounds</button>
   </div>
 
-  <label class="group vol" title="Music volume">
-    <span class="muted">Music</span>
-    <input id="volume" type="range" min="0" max="1" step="0.05" value="1">
-  </label>
+  <div class="group vols">
+    <label class="vol" title="Music volume"><span class="muted">Music</span>
+      <input id="volume" type="range" min="0" max="1" step="0.05" value="1"></label>
+    <label class="vol" title="Tap sounds volume"><span class="muted">Taps</span>
+      <input id="tapvol" type="range" min="0" max="1.5" step="0.05" value="0.8"></label>
+  </div>
 
-  <div class="keys muted">Space play · ←/→ step · Shift+←/→ phrase · 1-4 speed · L loop · C clicks · click or drag the timeline</div>
+  <div class="keys muted">Space play · ←/→ step · Shift+←/→ phrase · 1-4 speed · L loop · C tap sounds · click a step while paused to hear it · click or drag the timeline</div>
 </footer>
 
 <audio id="audio" preload="auto"></audio>
+<script src="taps.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

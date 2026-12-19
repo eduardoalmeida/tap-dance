@@ -142,7 +142,7 @@ function phraseAt(t) {
 function moveSeekTime(m) { return m.sounds.length ? Math.min(m.start, m.sounds[0].t) - 0.03 : m.start; }
 
 function togglePlay() {
-  ensureAudioCtx();
+  if (S.clicks) ensureAudioCtx();
   if (audio.paused) audio.play(); else audio.pause();
 }
 function setRate(r) {
@@ -165,24 +165,36 @@ function stepPhrase(dir) {
   seek(S.phrases[i].start - 0.03);
 }
 
-// ------------------------------------------------------------------ tap clicks
-let actx = null;
-function ensureAudioCtx() { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); }
-function click(snd) {
-  if (!actx) return;
-  const style = S.actions[snd.action] || {};
-  const strong = style.motion === "impact" || style.motion === "stomp";
-  const len = 0.03, n = Math.floor(actx.sampleRate * len);
-  const buf = actx.createBuffer(1, n, actx.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (n / 6));
-  const src = actx.createBufferSource(); src.buffer = buf;
-  const hp = actx.createBiquadFilter(); hp.type = "highpass";
-  hp.frequency.value = style.region === "heel" ? 1200 : strong ? 900 : 2500;
-  const g = actx.createGain(); g.gain.value = strong ? 0.9 : 0.55;
-  const pan = actx.createStereoPanner(); pan.pan.value = snd.foot === "L" ? -0.4 : 0.4;
-  src.connect(hp).connect(g).connect(pan).connect(actx.destination);
-  src.start();
+// ------------------------------------------------------------------ tap sounds
+// Sounds are scheduled slightly ahead on the audio clock (not fired from the
+// animation loop) so they stay tight even at 60 fps jitter.
+const taps = new TapSynth();
+const TAP_LOOKAHEAD = 0.12; // seconds of real time scheduled ahead
+function ensureAudioCtx() { taps.ensure(); }
+function resetTaps() {
+  taps.cancel();
+  S.tapUntil = audio.currentTime - 0.002;
+}
+function scheduleTaps(t) {
+  if (!S.clicks || audio.paused || S.drag) return;
+  const horizon = t + TAP_LOOKAHEAD * S.rate;
+  if (S.tapUntil === undefined || S.tapUntil < t - 0.5 || S.tapUntil > horizon + 0.5) S.tapUntil = t - 0.002;
+  const a = bisectRight(S.soundT, S.tapUntil), b = bisectRight(S.soundT, horizon);
+  const now = taps.now();
+  for (let i = a; i < b; i++) {
+    const s = S.sounds[i];
+    if (S.loopOn && S.loop && s.t >= S.loop.end) break; // the loop jumps back before these
+    taps.play(s.action, s.foot, now + (s.t - t) / S.rate, s.move.accent);
+  }
+  S.tapUntil = Math.max(S.tapUntil, horizon);
+}
+/** Play the sounds of one move now, at the current speed (preview while paused). */
+function auditionMove(m) {
+  if (!m.sounds.length) return;
+  taps.ensure();
+  taps.cancel();
+  const t0 = m.sounds[0].t, now = taps.now() + 0.05;
+  for (const s of m.sounds) taps.play(s.action, s.foot, now + (s.t - t0) / S.rate, m.accent);
 }
 
 // ------------------------------------------------------------------ frame
@@ -192,11 +204,7 @@ function frame() {
   if (S.loopOn && S.loop && !audio.paused && !S.drag && t >= S.loop.end) {
     seek(S.loop.start - 0.03, true);
   }
-  // tap clicks for sounds crossed since the last frame
-  if (S.clicks && !audio.paused && !S.drag && t > S.prevT && t - S.prevT < 0.3) {
-    const a = bisectRight(S.soundT, S.prevT), b = bisectRight(S.soundT, t);
-    for (let i = a; i < b; i++) click(S.sounds[i]);
-  }
+  scheduleTaps(t);
   S.prevT = t;
   draw(t);
   $("time").textContent = `${mmss(t, true)} / ${mmss(S.duration)}`;
@@ -546,6 +554,7 @@ function bindUI() {
     if (d.kind === "hw" && !d.moved) {
       const h = hitAt(p);
       seek(h ? moveSeekTime(h.move) : d.t0 + (p.x - NOW_X) / S.pps);
+      if (h && !d.wasPlaying && S.clicks) auditionMove(h.move); // paused: hear the step
     } else if (d.t !== undefined) seek(d.t);
     if (d.wasPlaying) audio.play();
   };
@@ -559,7 +568,23 @@ function bindUI() {
   document.querySelectorAll(".speed").forEach((b) => (b.onclick = () => setRate(Number(b.dataset.rate))));
   $("loop").onclick = toggleLoop;
   $("clicks").onclick = toggleClicks;
-  $("volume").oninput = (ev) => (audio.volume = Number(ev.target.value));
+  const vols = JSON.parse(localStorage.getItem("tapdance.volumes") || "{}");
+  const saveVols = () => localStorage.setItem("tapdance.volumes",
+    JSON.stringify({ music: audio.volume, taps: taps.volume, on: S.clicks }));
+  audio.volume = vols.music ?? 1;
+  taps.setVolume(vols.taps ?? 0.8);
+  $("volume").value = audio.volume;
+  $("tapvol").value = taps.volume;
+  $("volume").oninput = (ev) => { audio.volume = Number(ev.target.value); saveVols(); };
+  $("tapvol").oninput = (ev) => {
+    taps.setVolume(Number(ev.target.value));
+    if (!S.clicks && taps.volume > 0) toggleClicks(); // moving the slider turns the taps on
+    saveVols();
+  };
+  S.saveVols = saveVols;
+  if (vols.on) { S.clicks = true; $("clicks").classList.add("on"); }
+  for (const ev of ["pause", "seeking", "ratechange"]) audio.addEventListener(ev, resetTaps);
+  audio.addEventListener("play", () => { if (S.clicks) taps.ensure(); resetTaps(); });
   window.addEventListener("resize", resize);
   window.addEventListener("keydown", (ev) => {
     if (ev.target.tagName === "SELECT" || ev.target.tagName === "INPUT") return;
@@ -585,6 +610,8 @@ function toggleClicks() {
   ensureAudioCtx();
   S.clicks = !S.clicks;
   $("clicks").classList.toggle("on", S.clicks);
+  if (!S.clicks) taps.cancel(); else S.tapUntil = undefined;
+  if (S.saveVols) S.saveVols();
 }
 function resize() {
   const wrap = $("stage-wrap");

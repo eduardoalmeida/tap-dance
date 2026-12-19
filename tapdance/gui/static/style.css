@@ -59,5 +59,7 @@ button.active, button.toggle.on {
   background: var(--gold); color: #1a1a24; border-color: var(--gold); font-weight: 700;
 }
 .group { display: flex; align-items: center; gap: 6px; }
+.vols { gap: 14px; }
+.vol { display: flex; align-items: center; gap: 6px; }
 .vol input { width: 90px; accent-color: var(--gold); }
 .keys { font-size: 12px; margin-left: auto; }

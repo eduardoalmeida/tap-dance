@@ -114,7 +114,8 @@ This starts a local server (127.0.0.1 only) and opens the player in your browser
 |---|---|
 | **Navigate** | Click a step block to jump to it. Click empty timeline to jump to that time. Drag the timeline or the playhead in the section strip to scrub. The mouse wheel also scrubs. |
 | **Speed** | 1×, ¾, ½ and ¼, with pitch preserved (keys `1`–`4`). |
-| **Practice** | *Loop phrase* repeats the current 8-count (`L`). *Tap clicks* plays a click for every tap, panned to the foot (`C`). |
+| **Practice** | *Loop phrase* repeats the current 8-count (`L`). *Tap sounds* plays a synthesized tap shoe sound for every tap (`C`). While paused, clicking a step plays its sounds at the current speed. |
+| **Volume** | Separate sliders for the music and for the tap sounds (saved between sessions). Turn the music down to hear only the feet. |
 | **Keys** | `Space` play/pause · `←/→` previous/next step · `Shift+←/→` previous/next phrase · `Home` start |
 | **Level** | Switch between the generated levels without losing your position. |
 
@@ -131,6 +132,17 @@ The feet are seen from above with the toes up. Every sound lights the part of th
 | whole foot | step, stamp, stomp, jump | rings (stamp/stomp in gold, stomp adds a lift arrow) |
 
 So Toe Heel lights the toe first and then the heel. A dashed outline previews the next part of each foot to strike, and a shadow plus the word WEIGHT shows which foot carries the weight. The styles are defined once in `vocabulary.ACTION_STYLE` and used by both the GUI and the video renderer.
+
+### Tap sounds
+`gui/static/taps.js` synthesizes an approximation of each action in the browser (Web Audio), so you can hear what the routine will sound like when danced:
+
+- **Plate strike:** a very short burst ringing a few metallic resonances. The toe plate is smaller and brighter; the heel plate is bigger and lower.
+- **Floor thump:** added when weight goes down (step, ball change, hop, land, stamp…). Stamp and jump are the heaviest.
+- **Whole foot:** step, stamp and stomp are a toe and heel flam a few milliseconds apart.
+- **Glancing sounds:** brush, spank, scuff and scrape have a swish that leads into a light tick on the count. Spank is shorter and brighter than brush; scrape is long.
+- **Variation:** each tap varies slightly, the two shoes are tuned a little apart and panned left and right, and accented steps are louder.
+
+Sounds are scheduled about 120 ms ahead on the audio clock, so they stay in time at every speed. The taps keep their natural length when the music is slowed down. A compressor and a soft limiter keep dense advanced passages from clipping.
 
 ## Tests
 
