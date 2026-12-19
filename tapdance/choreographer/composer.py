@@ -1,4 +1,4 @@
-"""The creative part: turns a MusicAnalysis into a tap script.
+"""Composing: turns a MusicAnalysis into a tap script.
 
 How it thinks (mirrors how a tap teacher builds a routine):
 
@@ -23,8 +23,8 @@ import random
 from dataclasses import dataclass
 
 from .analysis import BEATS_PER_PHRASE, MusicAnalysis, Section
-from .vocabulary import (ADVANCED, BEGINNER, INTERMEDIATE, LEVEL_BY_NAME, LEVEL_NAMES, STEPS,
-                         STEPS_BY_NAME, Step, glossary)
+from ..notation import ADVANCED, BEGINNER, INTERMEDIATE, LEVEL_BY_NAME, LEVEL_NAMES
+from .vocabulary import STEPS, STEPS_BY_NAME, Step, glossary
 
 EPS = 1e-6
 COUNT_IN_BEATS = 4  # the dancer needs at least "5, 6, 7, 8" before the first step

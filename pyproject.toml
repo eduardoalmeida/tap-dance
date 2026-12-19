@@ -16,7 +16,7 @@ dev = ["pytest"]
 tapdance = "tapdance.cli:main"
 
 [tool.setuptools]
-packages = ["tapdance", "tapdance.gui"]
+packages = ["tapdance", "tapdance.choreographer", "tapdance.gui"]
 
 [tool.setuptools.package-data]
 "tapdance.gui" = ["static/*"]

@@ -1,8 +1,7 @@
 import pytest
 
-from tapdance.analysis import MusicAnalysis, Section
-from tapdance.choreographer import LEVELS, choreograph, count_label
-from tapdance.vocabulary import LEVEL_BY_NAME
+from tapdance.choreographer import LEVELS, MusicAnalysis, Section, choreograph, count_label
+from tapdance.notation import LEVEL_BY_NAME
 
 
 def fake_music(bpm=120.0, sections=(("A", 32, 0.3), ("B", 32, 0.9), ("A", 32, 0.3), ("B", 32, 0.9))):

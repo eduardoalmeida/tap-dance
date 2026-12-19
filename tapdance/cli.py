@@ -16,11 +16,10 @@ import time
 from pathlib import Path
 
 from . import script as script_io
-from .analysis import MusicAnalysis, analyze
+from .choreographer import MusicAnalysis, analyze, choreograph, to_markdown
 from .source import is_url
 from .source import resolve as resolve_song
-from .choreographer import choreograph
-from .vocabulary import LEVEL_NAMES
+from .notation import LEVEL_NAMES
 
 LEVEL_CHOICES = list(LEVEL_NAMES.values()) + ["all"]
 
@@ -63,12 +62,13 @@ def cmd_choreograph(args) -> list[Path]:
     paths = []
     for lvl in _levels(args.level):
         sc = choreograph(music, lvl, seed=args.seed)
+        sc["song"]["file"] = str(song.resolve())  # absolute: the script can be opened from anywhere
         sc["song"]["title"] = args._song_title
         if is_url(args.song):
             sc["song"]["source_url"] = args.song
         p = out_dir / f"{song.stem}.{lvl}.tap.json"
         script_io.save(sc, p)
-        (out_dir / f"{song.stem}.{lvl}.tap.md").write_text(script_io.to_markdown(sc), encoding="utf-8")
+        (out_dir / f"{song.stem}.{lvl}.tap.md").write_text(to_markdown(sc), encoding="utf-8")
         n_sounds = sum(len(m["sounds"]) for m in sc["moves"])
         print(f"[create] {lvl:<12} {len(sc['moves'])} moves, {n_sounds} taps, "
               f"{len(sc['glossary'])} different steps -> {p}")

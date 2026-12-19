@@ -25,7 +25,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from .vocabulary import ACTION_ABBREV, ACTION_STYLE
+from .notation import ACTION_ABBREV, ACTION_STYLE
 
 FOOT_COLOR = {"R": (255, 138, 61), "L": (64, 186, 255)}
 BG_TOP, BG_BOTTOM = (18, 18, 30), (34, 26, 48)

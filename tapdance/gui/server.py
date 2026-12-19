@@ -22,7 +22,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from .. import script as script_io
-from ..vocabulary import ACTION_ABBREV, ACTION_STYLE, LEVEL_NAMES
+from ..notation import ACTION_ABBREV, ACTION_STYLE, LEVEL_NAMES
 
 STATIC = Path(__file__).parent / "static"
 LEVEL_ORDER = list(LEVEL_NAMES.values())
@@ -61,7 +61,9 @@ def find_scripts(any_script: Path) -> dict[str, Path]:
 def audio_for(script_path: Path) -> Path:
     """Locate the song a script was made from (stored path, or next to the script)."""
     stored = Path(script_io.load(script_path)["song"]["file"])
-    for cand in (stored, script_path.parent / stored.name, Path.cwd() / stored):
+    cands = [stored, script_path.parent / stored.name, script_path.parent / stored,
+             script_path.parent.parent / stored, Path.cwd() / stored]
+    for cand in cands:
         if cand.exists():
             return cand
     raise FileNotFoundError(f"audio of {script_path.name} not found (looked for {stored})")

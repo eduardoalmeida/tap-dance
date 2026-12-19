@@ -62,3 +62,17 @@ def test_static_page_and_no_path_traversal(server):
     with pytest.raises(urllib.error.HTTPError) as e:
         get(base + "/../server.py")
     assert e.value.code == 404
+
+
+def test_audio_is_found_wherever_the_command_runs(tmp_path, monkeypatch):
+    from tapdance.gui.server import audio_for
+    song = tmp_path / "examples" / "song.wav"
+    song.parent.mkdir()
+    song.write_bytes(b"RIFF")
+    sc = choreograph(fake_music(), "beginner")
+    sc["song"]["file"] = "examples/song.wav"          # relative path from an older script
+    out = tmp_path / "out"
+    out.mkdir()
+    script_io.save(sc, out / "song.beginner.tap.json")
+    monkeypatch.chdir(tmp_path.parent)                 # run from somewhere else
+    assert audio_for(out / "song.beginner.tap.json").resolve() == song.resolve()

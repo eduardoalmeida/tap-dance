@@ -42,6 +42,25 @@ tapdance render song.mp3 out/song.intermediate.tap.json --start 30 --duration 20
 
 To try it without a song of your own: `python examples/make_demo_song.py examples/demo_song.wav` synthesises a 2-minute verse/chorus/bridge track.
 
+## Project layout
+
+```
+tapdance/
+  notation.py        shared: level names and the actions a foot can make (labels, how to draw them)
+  script.py          shared: the script format, load / save
+  source.py          song input: local file or YouTube URL
+  cli.py             the `tapdance` command
+  choreographer/     part 1, creative
+    analysis.py      listening: tempo, beats, 8-count phrases, sections, energy
+    vocabulary.py    the tap steps and their rhythmic patterns
+    composer.py      builds the routine for each level
+    sheet.py         the printable Markdown dance sheet
+  render.py          part 2: MP4 video
+  gui/               part 2: interactive player (server.py + static/ web page)
+```
+
+The two parts only meet through the script (`script.py`) and the shared notation (`notation.py`). The video renderer and the GUI never import the choreographer; a test enforces this.
+
 ## Part 1 – the creative part
 
 **Listening** (`tapdance/analysis.py`, librosa):

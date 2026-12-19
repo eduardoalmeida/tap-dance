@@ -7,8 +7,7 @@ from pathlib import Path
 import pytest
 
 from tapdance import script as script_io
-from tapdance.analysis import analyze
-from tapdance.choreographer import choreograph
+from tapdance.choreographer import analyze, choreograph, to_markdown
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -41,7 +40,7 @@ def test_script_round_trip(music, tmp_path):
     p = tmp_path / "s.json"
     script_io.save(sc, p)
     assert script_io.load(p) == sc
-    md = script_io.to_markdown(sc)
+    md = to_markdown(sc)
     assert "## Glossary" in md
 
 
